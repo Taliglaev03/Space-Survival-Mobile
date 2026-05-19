@@ -1,0 +1,17 @@
+.foto {
+  width: 300px;
+
+  filter:
+    brightness(1.1)
+    contrast(1.2)
+    saturate(1.4)
+    blur(1px)
+    grayscale(20%);
+    
+  border-radius: 12px;
+  transition: 0.3s;
+}
+
+.foto:hover {
+  transform: scale(1.05);
+}

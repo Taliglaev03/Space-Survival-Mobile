@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+
+<title>Space Survival Mobile</title>
+
+<style>
+body {
+  margin: 0;
+  overflow: hidden;
+  font-family: monospace;
+  background: #050814;
+  touch-action: none; /* 🔥 bloqueia scroll mobile */
+}
+
+canvas {
+  display: block;
+}
+
+/* HUD */
+.hud {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  color: #00ffcc;
+  text-shadow: 0 0 10px #00ffcc;
+  z-index: 5;
+}
+
+/* MENUS */
+.menu, .gameover {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle, #050814, #000);
+  color: #00ffcc;
+  z-index: 10;
+}
+
+.hidden { display: none; }
+
+.ships {
+  display: flex;
+  gap: 20px;
+  margin: 20px;
+}
+
+.ships img {
+  width: 110px;
+  border: 2px solid #00ffcc;
+  cursor: pointer;
+}
+
+button {
+  margin: 5px;
+  padding: 10px 20px;
+  background: transparent;
+  border: 2px solid #00ffcc;
+  color: #00ffcc;
+}
+</style>
+</head>
+
+<body>
+
+<!-- MENU -->
+<div class="menu" id="menu">
+  <h1>🚀 SPACE SURVIVAL</h1>
+  <p>Escolha sua nave:</p>
+
+  <div class="ships">
+    <img src="nave1.png" onclick="startGame('nave1.png')">
+    <img src="nave2.png" onclick="startGame('nave2.png')">
+    <img src="nave3.png" onclick="startGame('nave3.png')">
+  </div>
+</div>
+
+<!-- HUD -->
+<div class="hud">
+  Pontos: <span id="score">0</span>
+</div>
+
+<!-- GAME OVER -->
+<div class="gameover hidden" id="gameover">
+  <h1>GAME OVER</h1>
+  <button onclick="restart()">Jogar novamente</button>
+  <button onclick="backMenu()">Desistir</button>
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+// =====================
+// RESPONSIVO (mobile fix)
+// =====================
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener("resize", resize);
+
+// =====================
+// IMAGENS
+// =====================
+let shipImg = new Image();
+const asteroidImg = new Image();
+const coinImg = new Image();
+
+asteroidImg.src = "asteroide1.png";
+coinImg.src = "moeda1.png";
+
+// =====================
+// STATE
+// =====================
+let bullets = [];
+let asteroids = [];
+let coins = [];
+
+let score = 0;
+let gameOver = false;
+let started = false;
+
+// =====================
+// PLAYER
+// =====================
+const player = {
+  x: 0,
+  y: 0,
+  w: 60,
+  h: 60
+};
+
+// centraliza nave após resize
+function centerPlayer() {
+  player.x = canvas.width / 2;
+  player.y = canvas.height - 120;
+}
+centerPlayer();
+
+// =====================
+// MENU
+// =====================
+function startGame(ship) {
+  shipImg.src = ship;
+  document.getElementById("menu").classList.add("hidden");
+
+  reset();
+  started = true;
+}
+
+function reset() {
+  bullets = [];
+  asteroids = [];
+  coins = [];
+  score = 0;
+  gameOver = false;
+
+  document.getElementById("score").innerText = 0;
+  document.getElementById("gameover").classList.add("hidden");
+
+  centerPlayer();
+}
+
+function backMenu() {
+  document.getElementById("menu").classList.remove("hidden");
+  document.getElementById("gameover").classList.add("hidden");
+  started = false;
+}
+
+function restart() {
+  reset();
+  started = true;
+}
+
+// =====================
+// CONTROLE (PC + MOBILE)
+// =====================
+function movePlayer(x) {
+  player.x = x - player.w / 2;
+}
+
+// mouse
+addEventListener("mousemove", e => movePlayer(e.clientX));
+
+// touch
+addEventListener("touchmove", e => {
+  movePlayer(e.touches[0].clientX);
+});
+
+// tiro (PC + MOBILE)
+function shoot() {
+  if (!started || gameOver) return;
+
+  bullets.push({
+    x: player.x + player.w / 2,
+    y: player.y,
+    vy: -10
+  });
+}
+
+addEventListener("click", shoot);
+addEventListener("touchstart", shoot);
+
+// =====================
+// SPAWN
+// =====================
+setInterval(() => {
+  if (!started || gameOver) return;
+
+  asteroids.push({
+    x: Math.random() * canvas.width,
+    y: -50,
+    size: Math.random() < 0.4 ? 80 : 45,
+    speed: 2 + Math.random() * 3,
+    hp: Math.random() < 0.4 ? 2 : 1
+  });
+
+}, 700);
+
+setInterval(() => {
+  if (!started || gameOver) return;
+
+  if (Math.random() < 0.5) {
+    coins.push({
+      x: Math.random() * canvas.width,
+      y: -30,
+      size: 30,
+      speed: 2
+    });
+  }
+
+}, 1800);
+
+// =====================
+// UPDATE
+// =====================
+function update() {
+  if (!started || gameOver) return;
+
+  // bullets
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    bullets[i].y += bullets[i].vy;
+    if (bullets[i].y < -20) bullets.splice(i, 1);
+  }
+
+  // asteroids
+  for (let i = asteroids.length - 1; i >= 0; i--) {
+    let a = asteroids[i];
+    a.y += a.speed;
+
+    // player collision
+    if (
+      a.x < player.x + player.w &&
+      a.x + a.size > player.x &&
+      a.y < player.y + player.h &&
+      a.y + a.size > player.y
+    ) {
+      gameOver = true;
+      document.getElementById("gameover").classList.remove("hidden");
+    }
+
+    // bullet collision
+    for (let j = bullets.length - 1; j >= 0; j--) {
+      let b = bullets[j];
+
+      if (
+        b.x < a.x + a.size &&
+        b.x > a.x &&
+        b.y < a.y + a.size &&
+        b.y > a.y
+      ) {
+        a.hp--;
+        bullets.splice(j, 1);
+
+        if (a.hp <= 0) {
+          asteroids.splice(i, 1);
+          score += 10;
+          document.getElementById("score").innerText = score;
+        }
+        break;
+      }
+    }
+
+    if (a.y > canvas.height + 50) asteroids.splice(i, 1);
+  }
+
+  // coins
+  for (let i = coins.length - 1; i >= 0; i--) {
+    let c = coins[i];
+    c.y += c.speed;
+
+    if (
+      c.x < player.x + player.w &&
+      c.x + c.size > player.x &&
+      c.y < player.y + player.h &&
+      c.y + c.size > player.y
+    ) {
+      coins.splice(i, 1);
+      score += 25;
+      document.getElementById("score").innerText = score;
+    }
+
+    if (c.y > canvas.height + 50) coins.splice(i, 1);
+  }
+}
+
+// =====================
+// DRAW
+// =====================
+function draw() {
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  if (!started) return;
+
+  // nave
+  ctx.drawImage(shipImg, player.x, player.y, player.w, player.h);
+
+  // tiros
+  ctx.fillStyle = "#00ffcc";
+  for (let b of bullets) {
+    ctx.fillRect(b.x, b.y, 3, 10);
+  }
+
+  // asteroides
+  for (let a of asteroids) {
+    ctx.drawImage(asteroidImg, a.x, a.y, a.size, a.size);
+  }
+
+  // moedas
+  for (let c of coins) {
+    ctx.drawImage(coinImg, c.x, c.y, c.size, c.size);
+  }
+}
+
+// =====================
+// LOOP
+// =====================
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+
+</body>
+</html>
